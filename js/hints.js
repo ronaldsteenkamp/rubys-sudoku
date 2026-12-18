@@ -33,15 +33,17 @@ function lookHere(units, rng) {
   ], rng);
 }
 
-function explain(s) {
+function explain(s, viaNotes = false) {
   const d = s.digits;
   const [u0, u1] = s.units;
   switch (s.technique) {
     case 'full-house':
       return `In ${unitName(u0)} is nog maar één vakje leeg. Welk cijfer ontbreekt er nog?`;
     case 'hidden-single':
+      if (viaNotes) return `Kijk naar je notities in ${unitName(u0)}: de ${d[0]} kan daar nog maar op één plek staan.`;
       return `In ${unitName(u0)} kan de ${d[0]} nog maar op één plek staan; overal anders ziet hij al een ${d[0]} in de rij, kolom of het blok.`;
     case 'naked-single':
+      if (viaNotes) return 'Kijk naar je notities: in dit vakje blijft nog maar één cijfer over.';
       return 'Dit vakje ziet in zijn rij, kolom en blok al acht verschillende cijfers. Er blijft er maar één over.';
     case 'pointing':
       return `In ${unitName(u0)} kan de ${d[0]} alleen in ${unitName(u1)} staan. Dus de rest van ${unitName(u1)} kan geen ${d[0]} meer zijn.`;
@@ -125,9 +127,15 @@ export function getHint(game, rng = Math.random, { known = [] } = {}) {
     };
   }
 
-  // 3) De volgende logische stap zoeken, op basis van de ingevulde cijfers.
+  // 3) De volgende logische stap zoeken, op basis van de ingevulde cijfers én
+  //    haar notities: alleen de stappen die nog echt nodig zijn.
   const grid = values.slice();
-  const cands = computeCandidates(grid);
+  const raw = computeCandidates(grid);
+  const cands = raw.slice();
+  // Wat ze al heeft weggestreept, hoeft de hint niet nog eens uit te leggen: waar
+  // ze notities heeft, rekenen we met haar notities. Die bevatten hier altijd het
+  // goede cijfer (dat is hierboven bij 2 gecontroleerd), dus dit blijft kloppen.
+  for (let i = 0; i < 81; i++) if (!grid[i] && notes[i]) cands[i] &= notes[i];
   const chain = [];
   let placing = null;
   for (let k = 0; k < 12; k++) {
@@ -139,6 +147,11 @@ export function getHint(game, rng = Math.random, { known = [] } = {}) {
   }
 
   if (placing && !chain.length) {
+    // Is dit enkeltje er pas dankzij haar eigen wegstreepwerk? Dan zeggen we dat.
+    const { cell, digit } = placing.place;
+    const viaNotes = placing.technique === 'naked-single' ? raw[cell] !== cands[cell]
+      : placing.technique === 'hidden-single' ? UNITS[placing.units[0]].filter((i) => raw[i] & bit(digit)).length > 1
+        : false;
     return {
       kind: 'step',
       id: placing.technique, // voor het Techniekenboekje (ontdekt bij stap 2)
@@ -146,7 +159,7 @@ export function getHint(game, rng = Math.random, { known = [] } = {}) {
       stages: [
         { text: lookHere(placing.units.slice(0, 1), rng), units: placing.units.slice(0, 1), cells: [] },
         {
-          text: explain(placing),
+          text: explain(placing, viaNotes),
           id: placing.technique,
           tech: TECHNIQUES[placing.technique].name,
           units: placing.units.slice(0, 1),

@@ -213,3 +213,52 @@ test('een hint met tussenstappen legt elke stap uit, met zijn eigen naam en wat 
     if (steps.length > 1) assert.match(steps[0].text, new RegExp(`${steps.length} stapjes`));
   }
 });
+
+// Wat Ruby al heeft weggestreept, hoeft de hint niet nog eens uit te leggen.
+test('een hint slaat wegstreepstappen over die al in haar notities staan', () => {
+  const hints = chainHints([...BANK.nadenken.slice(0, 10), ...BANK.ruby.slice(0, 10)]);
+  let checked = 0;
+  for (const { h, g } of hints) {
+    const steps = h.stages.slice(1, -1);
+    if (steps.length < 2) continue;
+    const game = gameFrom(g.values.slice()); // zelfde stand, alles als 'gegeven'
+    // Notities: alle kandidaten, minus wat de eerste stap wegstreept.
+    const c = computeCandidates(g.values);
+    const first = steps[0].strike;
+    for (let i = 0; i < 81; i++) game.notes[i] = c[i];
+    for (const { cell, digit } of first) game.notes[cell] &= ~bit(digit);
+    const h2 = getHint(game, rng);
+    assert.equal(h2.action.cell, h.action.cell);
+    assert.equal(h2.action.digit, h.action.digit);
+    const steps2 = h2.stages.slice(1, -1);
+    assert.ok(steps2.length < steps.length, `verwacht minder stappen (${steps2.length} vs ${steps.length})`);
+    for (const st of steps2) for (const e of st.strike || []) {
+      assert.ok(!first.some((f) => f.cell === e.cell && f.digit === e.digit), 'al weggestreept, toch nog een stap');
+    }
+    checked++;
+  }
+  assert.ok(checked > 5, `te weinig ketens getest: ${checked}`);
+});
+
+test('een enkeltje dat pas door haar notities ontstaat, wijst naar de notities', () => {
+  const hints = chainHints([...BANK.nadenken.slice(0, 5), ...BANK.ruby.slice(0, 5)]);
+  assert.ok(hints.length > 3);
+  for (const { h, g } of hints) {
+    // Ze heeft alle wegstreepstappen al zelf gedaan: dan rest alleen nog het cijfer.
+    const game = gameFrom(g.values.slice());
+    const c = computeCandidates(g.values);
+    for (let i = 0; i < 81; i++) game.notes[i] = c[i];
+    for (const { cell, digit } of h.action.eliminations) game.notes[cell] &= ~bit(digit);
+    const h2 = getHint(game, rng);
+    assert.equal(h2.stages.length, 3, 'geen tussenstappen meer');
+  }
+  // Minstens één keer verwijst de uitleg naar haar notities.
+  const some = hints.some(({ h, g }) => {
+    const game = gameFrom(g.values.slice());
+    const c = computeCandidates(g.values);
+    for (let i = 0; i < 81; i++) game.notes[i] = c[i];
+    for (const { cell, digit } of h.action.eliminations) game.notes[cell] &= ~bit(digit);
+    return /notities/.test(getHint(game, rng).stages[1].text);
+  });
+  assert.ok(some);
+});
