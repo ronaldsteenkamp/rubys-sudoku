@@ -26,6 +26,14 @@ export function savedGame(extra = {}) {
 // Opent de app. `storage` komt vóór het laden in localStorage (alleen bij de eerste keer, niet bij herladen).
 // Paginafouten worden verzameld in page.errors.
 export async function open(base, { storage = {}, prefix = PREFIX, query = '', serviceWorkers = 'block', viewport = { width: 390, height: 844 }, clock, colorScheme = 'light', reducedMotion = 'no-preference' } = {}) {
+  // Loopt de test op de echte datum (geen klok, geen ?vandaag=), dan komt Kerst vanaf
+  // 1 december vrij bij het openen, met een vraag die over de knoppen valt. Zet hem
+  // dan al vrij, tenzij de test zelf zegt welke thema's vrij zijn.
+  const realDate = !clock && !query.includes('vandaag');
+  const st = storage.stats;
+  if (realDate && (st === undefined || (st && typeof st === 'object' && !st.unlockedThemes))) {
+    storage = { ...storage, stats: { ...(st || {}), unlockedThemes: ['kerst'] } };
+  }
   const b = await launch();
   const context = await b.newContext({ viewport, serviceWorkers, colorScheme, reducedMotion, isMobile: true, hasTouch: true, timezoneId: 'Europe/Amsterdam', locale: 'nl-NL' });
   if (clock) await context.clock.install({ time: clock });
